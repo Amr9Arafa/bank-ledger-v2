@@ -197,7 +197,10 @@ export function parseCibCsv(input: string): ParseResult {
   const lines: StatementLine[] = ordered.map((r, i) => {
     const bankRef = r.cells[mc.ref] ?? "";
     const description = cleanText(r.cells[mc.description] ?? "");
-    const chequeDigits = (r.cells[mc.cheque] ?? "").replace(/\D/g, "");
+    // Digits only: CIB also puts a transfer's reference (e.g. "FT26110031706698") in this
+    // column, and stripping its letters would turn it into a fake cheque number.
+    const chequeCell = (r.cells[mc.cheque] ?? "").trim();
+    const chequeDigits = /^\d+$/.test(chequeCell) ? chequeCell : "";
     const base = { bookingDate: r.bookingDate, valueDate: r.valueDate, direction: r.direction, amountMinor: r.amountMinor, typeCode: "", bankRef, description };
     return {
       ...base,

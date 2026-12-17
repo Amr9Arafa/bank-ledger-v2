@@ -167,6 +167,31 @@ test("a filled Cheque Number column makes the line a cheque, whatever the descri
   assert.equal(s.suggested?.chequeNumberMatch, true);
 });
 
+// Descriptions as CIB exported them in 2026-12 (mobile number and payer shortened).
+test("real CIB lines: IPN credits are transfers in, a reference in the cheque column is no cheque", () => {
+  const moves: Mv[] = [
+    ["10/11/2026", "10/11/2026", "TT26314W0B39", "TT26314W0B39 - Cheque Withdrawal MOHAMED ALY FATHY - CHEQUE NO. 554974861", "554974861", "10,000.00", "", "1,990,000.00"],
+    ["22/11/2026", "22/11/2026", "FT26326QQVKF", "FT26326QQVKF - IPN Inward - PayerMobNo:0020100 Payer Name: AHMED Living Expenses - Total Fees: 0  e4e6-CR", "", "", "10,000.00", "2,000,000.00"],
+    ["26/11/2026", "26/11/2026", "FT26330CGGK9", "FT26330CGGK9 - FT26110031706698 - Online - Funds I.F.O 100047178376 MOHAMED GAMAL Bill payment", "FT26110031706698", "86,340.00", "", "1,913,660.00"],
+    ["29/11/2026", "29/11/2026", "FT26333R7LQ5", "FT26333R7LQ5 - Fees Account Transfer - GTS MONTHLY FEES for 100030465444", "", "150.00", "", "1,913,510.00"],
+  ];
+  const r = parseStatementFile(cibCsv(moves));
+  assert.ok(r.ok);
+  const byRef = new Map(r.statements[0].lines.map((l) => [l.bankRef, l]));
+  assert.deepEqual([byRef.get("FT26326QQVKF")!.kind, byRef.get("FT26326QQVKF")!.chequeRef], ["incoming_transfer", null]);
+  assert.deepEqual([byRef.get("FT26330CGGK9")!.kind, byRef.get("FT26330CGGK9")!.chequeRef], ["outgoing_transfer", null]);
+  assert.equal(byRef.get("FT26333R7LQ5")!.kind, "fee");
+  assert.deepEqual([byRef.get("TT26314W0B39")!.kind, byRef.get("TT26314W0B39")!.chequeRef], ["cheque", "554974861"]);
+});
+
+test("CIB line reader: fee words never make a credit a fee", () => {
+  const read = (description: string, direction: "credit" | "debit") =>
+    enrichCibLine({ description, bankRef: "FT9", direction, chequeRef: null }).kind;
+  assert.equal(read("IPN Inward - Payer Name: X - Total Fees: 0", "credit"), "incoming_transfer");
+  assert.equal(read("CHARGES REFUND", "credit"), "incoming_transfer");
+  assert.equal(read("SERVICE CHARGES", "debit"), "fee");
+});
+
 test("format detection: CIB CSV, NBE MT940, anything else", () => {
   const cib = parseStatementFile(cibCsv(MOVES));
   assert.ok(cib.ok);

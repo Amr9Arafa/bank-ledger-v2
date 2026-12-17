@@ -14,7 +14,8 @@ function kindOf(text: string, direction: StatementLine["direction"], hasChequeNu
   // match a cheque record.
   if (hasChequeNumber) return "cheque";
   if (!isCredit && /\b(cheque|chq|clearing)\b|شيك/i.test(text)) return "cheque";
-  if (/\b(fees?|charges?|commission|comm)\b|عمول|مصاريف|رسوم/i.test(text)) return "fee";
+  // Only a debit is a fee: incoming IPN transfers say "Total Fees: 0" in their description.
+  if (!isCredit && /\b(fees?|charges?|commission|comm)\b|عمول|مصاريف|رسوم/i.test(text)) return "fee";
   if (/\binterest\b|فائد|فوائد/i.test(text)) return "interest";
   if (/\b(own account|between accounts|internal transfer)\b/i.test(text)) return "account_transfer";
   return isCredit ? "incoming_transfer" : "outgoing_transfer";

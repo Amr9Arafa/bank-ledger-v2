@@ -66,6 +66,7 @@ Rules:
 - The company only issues cheques; it never receives them. A cheque photo, or a message about a cheque we wrote, is kind "cheque" with direction "out". Everything else is kind "transaction".
 - direction "in": money came into our account (تحويل وارد، استلمنا، وصلنا، اتحول لنا). "out": money left it (حولنا، دفعنا، سددنا، صرفنا).
 - account_id: pick from the accounts listed, matching by account name, bank name, or the last digits of the account number. If the input does not clearly identify one, use null; do not guess.
+- Card settlements (فيزا، فيرا، معاملات فيزا، Visa، POS، فوري، Fawry) always arrive in the account whose name contains "VISA", even when the message names another account. Use that account, and if the message named a different one, add "Message said: <its words>" to notes so the reviewer sees the conflict.
 - counterparty: when the name matches one of the known counterparties, return that exact spelling.
 - Dates: resolve relative dates (النهارده، امبارح، أول امبارح، يوم الخميس) against today's date given with the input. A weekday name alone means the most recent such day, today included. If the input gives no date at all, use null.
 - Bank receipts for outgoing transfers: the date is the day our account was debited, not the day the money reaches the beneficiary. A receipt dated after today's date is showing a settlement date (e.g. an EG-ACH "Normal Transfer" made after the cut-off or before a weekend settles on the next working day): use today's date, and put the receipt's date in notes as "Settlement date: <date>".
