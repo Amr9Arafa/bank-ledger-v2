@@ -7,11 +7,12 @@ import { panel } from "@/components/styles";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
 import { formatDay, todayInCairo } from "@/lib/dates";
+import { probeFromForm } from "@/lib/duplicates";
 import { aiReadValues, checkExtraction, reviewDefaults, WARNING_FIELDS } from "@/lib/extraction";
 import { formatEGP, toMinor } from "@/lib/money";
 import { getUserWithRole } from "@/server/auth/session";
 import { getActiveAccounts } from "@/server/ledger/accounts";
-import { listPendingEntries, type PendingEntryStatus } from "@/server/ledger/pendingEntries";
+import { listPendingEntries, type PendingEntryStatus, possibleDuplicates } from "@/server/ledger/pendingEntries";
 import { listCounterparties } from "@/server/ledger/transactions";
 import { signedInboxImageUrl } from "@/server/storage";
 
@@ -39,6 +40,22 @@ export default async function InboxPage({ params, searchParams }: PageProps<"/[l
           listCounterparties(user.organizationId),
         ])
       : [[], []];
+  // Pending: the form starts from what the AI read. `aiRead` is the same except the date
+  // when the AI read none (the form then starts at today, which is not a reading),
+  // so the form can mark only real changes.
+  const forms = entries.map((entry) => {
+    const resolved = checkExtraction(entry.extracted, { accounts, counterparties, today, hasImage: false }).resolved;
+    const defaults = reviewDefaults(entry.extracted, resolved, today, entry.rawText);
+    return { defaults, aiRead: aiReadValues(defaults, resolved.date) };
+  });
+  // Shown before anyone presses Approve: records or other entries this one may repeat.
+  const duplicates =
+    tab === "pending"
+      ? await possibleDuplicates(
+          user.organizationId,
+          entries.map((e, i) => ({ entryId: e.id, probe: probeFromForm(e.type, forms[i].defaults) })),
+        )
+      : new Map();
   // Photos live in a private bucket: each gets a link that expires in 10 minutes.
   const imageUrls = await Promise.all(
     entries.map((e) => (e.imagePath ? signedInboxImageUrl(e.imagePath) : null)),
@@ -85,12 +102,7 @@ export default async function InboxPage({ params, searchParams }: PageProps<"/[l
         {entries.map((entry, i) => {
           const imageUrl = imageUrls[i];
           const x = entry.extracted;
-          // Pending: the form starts from what the AI read. `aiRead` is the same except the date
-          // when the AI read none (the form then starts at today, which is not a reading),
-          // so the form can mark only real changes.
-          const resolved = checkExtraction(x, { accounts, counterparties, today, hasImage: false }).resolved;
-          const defaults = reviewDefaults(x, resolved, today, entry.rawText);
-          const aiRead = aiReadValues(defaults, resolved.date);
+          const { defaults, aiRead } = forms[i];
           // Approved: what was saved. Rejected: what the model read.
           const read = x.amount ? toMinor(x.amount) : null;
           const summary =
@@ -168,6 +180,7 @@ export default async function InboxPage({ params, searchParams }: PageProps<"/[l
                     accounts={accounts}
                     warnedFields={entry.warnings.flatMap((w) => WARNING_FIELDS[w.code] ?? [])}
                     today={today}
+                    duplicates={duplicates.get(entry.id) ?? []}
                   />
                   <div className="border-t border-border pt-3">
                     <InlineAction

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import type { PossibleDuplicate } from "@/lib/duplicates";
 import { chequeSchema, fieldErrors, movementSchema } from "@/lib/validation";
 import { requireRole } from "@/server/auth/roles";
 import {
@@ -24,8 +25,10 @@ export type ReviewFormState = {
   formError?: string;
   // What the reviewer typed: React resets the form after an action, so inputs reload these.
   values: Record<string, string>;
-  // FR-4: a likely duplicate exists; approving again saves anyway.
+  // A likely duplicate exists; approving again saves anyway.
   duplicate?: boolean;
+  // The records or entries it may duplicate, as found with the values just submitted.
+  duplicates?: PossibleDuplicate[];
 };
 
 const entryId = z.uuid({ message: "entryNotFound" });
@@ -97,7 +100,7 @@ export async function approveEntry(
     const result = await approvePendingEntry(user, id.data, approval, {
       allowDuplicate: allowDuplicate === "1",
     });
-    if (result.status === "duplicate") return { values, errors: {}, duplicate: true };
+    if (result.status === "duplicate") return { values, errors: {}, duplicate: true, duplicates: result.duplicates };
   } catch (error) {
     if (error instanceof LedgerError) {
       return error.field

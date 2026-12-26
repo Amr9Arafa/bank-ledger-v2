@@ -380,7 +380,6 @@
     "approve": "Approve",
     "approving": "Approving…",
     "approveAnyway": "Approve anyway",
-    "duplicateWarning": "A transfer with the same account, amount, date and reference already exists. Check the details, then press Approve again to save it anyway.",
     "reject": "Reject",
     "confirmReject": "Confirm reject",
     "rejectNote": "Nothing is saved to the ledger. A photo is deleted.",
@@ -433,7 +432,21 @@
       "nothingFound": "No amount and no direction (money in or out) found. Nothing was saved: write the amount and whether money came in or went out."
     },
     "futureDateNote": "{date} is after today. For a bank transfer, use the day our account was debited: a receipt may show a later settlement date.",
-    "changedFrom": "changed: AI read {value}"
+    "changedFrom": "changed: AI read {value}",
+    "duplicates": {
+      "likelyTitle": "Possible duplicate: this payment may already be in the ledger or the inbox.",
+      "nearbyTitle": "Same amount on this account within a few days. Probably a different payment, but check:",
+      "confirmHint": "Check the list above. If this is a different payment, press Approve anyway.",
+      "sameReference": "Same bank reference",
+      "sameParty": "Same party",
+      "pending": "Waiting in the inbox",
+      "source": {
+        "form": "Entered by hand",
+        "web": "AI inbox (web)",
+        "telegram": "AI inbox (Telegram)",
+        "statement": "From a bank statement"
+      }
+    }
   },
   "telegram": {
     "help": "Send me a message about a bank transfer or a cheque we issued, or a photo of a cheque. I will read it and put it in the AI Inbox, where it waits for approval before it counts in any balance.",

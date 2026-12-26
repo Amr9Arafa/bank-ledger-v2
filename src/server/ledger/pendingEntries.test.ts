@@ -152,6 +152,71 @@ test("a likely duplicate waits for confirmation", { skip }, async () => {
   });
 });
 
+test("same amount and date but another party is a genuine second payment: approved at once", { skip }, async () => {
+  await inRollback(async (tx) => {
+    const { m, user, entry, movement } = await setup(tx);
+    await m.approvePendingEntry(user, (await entry("transaction")).id, movement, {}, tx);
+    const other = { ...movement, movement: { ...movement.movement, partyName: "Someone Else" } };
+    const result = await m.approvePendingEntry(user, (await entry("transaction")).id, other, {}, tx);
+    assert.equal(result.status, "approved");
+  });
+});
+
+test("the same bank reference on another account is a likely duplicate", { skip }, async () => {
+  await inRollback(async (tx) => {
+    const { m, user, orgId, entry, movement } = await setup(tx);
+    const [other] = await tx
+      .insert(m.bankAccounts)
+      .values({ organizationId: orgId, name: "B", bankName: "Test", accountNumber: "2", openingBalanceMinor: 0, openingDate: "2026-01-01" })
+      .returning();
+    const first = { ...movement, movement: { ...movement.movement, bankAccountId: other.id, notes: "Transaction ID 078FTNU263544050" } };
+    await m.approvePendingEntry(user, (await entry("transaction")).id, first, {}, tx);
+
+    // Different account, amount, date and party: only the reference is the same.
+    const second = {
+      ...movement,
+      movement: { ...movement.movement, amountMinor: 999, transactionDate: "2026-03-15", partyName: "X", notes: "ref 078ftnu263544050" },
+    };
+    const result = await m.approvePendingEntry(user, (await entry("transaction")).id, second, {}, tx);
+    assert.equal(result.status, "duplicate");
+    if (result.status !== "duplicate") return;
+    assert.equal(result.duplicates[0].sameReference, true);
+    assert.equal(result.duplicates[0].bankAccountId, other.id);
+  });
+});
+
+test("another pending entry for the same payment is a likely duplicate", { skip }, async () => {
+  await inRollback(async (tx) => {
+    const { m, user, account, movement } = await setup(tx);
+    const extracted = { kind: "transaction", direction: "in", amount: "15000", account_id: account.id, date: "2026-02-02", counterparty: "Al Nour" };
+    const make = () =>
+      m.createPendingEntry(user, { id: crypto.randomUUID(), type: "transaction", source: "telegram", rawText: "استلمنا 15000", imagePath: null, extracted, warnings: [] }, tx);
+    const a = await make();
+    const b = await make();
+
+    // The page shows each copy as a duplicate of the other, before anyone approves.
+    const probe = m.probeFromApproval(movement);
+    const shown = await m.possibleDuplicates(user.organizationId, [{ entryId: a.id, probe }], tx);
+    assert.deepEqual(shown.get(a.id)!.map((d) => [d.kind, d.id, d.strength]), [["pending", b.id, "likely"]]);
+
+    const result = await m.approvePendingEntry(user, a.id, movement, {}, tx);
+    assert.equal(result.status, "duplicate");
+    const confirmed = await m.approvePendingEntry(user, a.id, movement, { allowDuplicate: true }, tx);
+    assert.equal(confirmed.status, "approved");
+  });
+});
+
+test("voided records are not duplicates", { skip }, async () => {
+  await inRollback(async (tx) => {
+    const { m, user, entry, movement } = await setup(tx);
+    const first = await m.approvePendingEntry(user, (await entry("transaction")).id, movement, {}, tx);
+    if (first.status !== "approved") throw new Error("setup");
+    await tx.update(m.transactions).set({ status: "voided", statusReason: "test" }).where(m.eq(m.transactions.id, first.recordId));
+    const result = await m.approvePendingEntry(user, (await entry("transaction")).id, movement, {}, tx);
+    assert.equal(result.status, "approved");
+  });
+});
+
 test("another organization, or the wrong kind, cannot approve the entry", { skip }, async () => {
   await inRollback(async (tx) => {
     const { m, user, entry, movement, cheque } = await setup(tx);

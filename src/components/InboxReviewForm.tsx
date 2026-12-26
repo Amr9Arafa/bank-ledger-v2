@@ -6,7 +6,9 @@ import { approveEntry, type ReviewFormState } from "@/actions/inbox";
 import { inputClass, primaryButton, useFieldHelpers } from "@/components/form";
 import type { Locale } from "@/i18n/routing";
 import { formatDay } from "@/lib/dates";
+import type { PossibleDuplicate } from "@/lib/duplicates";
 import { fieldChanged } from "@/lib/extraction";
+import { formatEGP } from "@/lib/money";
 import type { AccountOption } from "@/server/ledger/accounts";
 
 // The extracted fields of one AI Inbox entry, editable before approving. Approving runs the
@@ -22,6 +24,7 @@ export default function InboxReviewForm({
   accounts,
   warnedFields,
   today,
+  duplicates: initialDuplicates,
 }: {
   entryId: string;
   type: "transaction" | "cheque";
@@ -33,6 +36,8 @@ export default function InboxReviewForm({
   warnedFields: string[];
   // YYYY-MM-DD in Cairo: a date after it gets a strong, explained highlight.
   today: string;
+  // Records or other inbox entries this one may repeat, found from the values as read.
+  duplicates: PossibleDuplicate[];
 }) {
   const t = useTranslations("inbox");
   const tm = useTranslations("movement");
@@ -53,6 +58,8 @@ export default function InboxReviewForm({
   const direction = current.type ?? "";
   const date = current.transactionDate ?? "";
   const futureDate = date !== "" && date > today;
+  // After a blocked approve: what the server found with the values just submitted.
+  const duplicates = state.duplicates ?? initialDuplicates;
 
   const accountLabel = (id: string) => {
     const a = accounts.find((x) => x.id === id);
@@ -242,11 +249,10 @@ export default function InboxReviewForm({
         ),
       )}
 
-      <div aria-live="polite">
+      <div aria-live="polite" className="space-y-2">
+        <DuplicateList duplicates={duplicates} accountLabel={accountLabel} locale={locale} />
         {state.duplicate && (
-          <p className="rounded-md bg-warning-tint p-3 text-sm text-warning">
-            {t("duplicateWarning")}
-          </p>
+          <p className="text-sm font-medium text-debit">{t("duplicates.confirmHint")}</p>
         )}
         {state.formError && (
           <p className="rounded-md bg-debit-tint p-3 text-sm text-debit">
@@ -259,5 +265,54 @@ export default function InboxReviewForm({
         {pending ? t("approving") : state.duplicate ? t("approveAnyway") : t("approve")}
       </button>
     </form>
+  );
+}
+
+// Records or entries this one may repeat. Red when one is likely the same payment (same
+// bank reference, or same party, account, direction and amount within a few days):
+// approving then takes a second press. Amber when only the amount matches nearby, which is
+// often a genuine second payment: shown so the reviewer can check, never blocking.
+function DuplicateList({
+  duplicates,
+  accountLabel,
+  locale,
+}: {
+  duplicates: PossibleDuplicate[];
+  accountLabel: (id: string) => string;
+  locale: Locale;
+}) {
+  const t = useTranslations("inbox.duplicates");
+  if (duplicates.length === 0) return null;
+  const likely = duplicates.some((d) => d.strength === "likely");
+  return (
+    <div
+      role={likely ? "alert" : undefined}
+      className={`rounded-md border p-3 text-sm ${likely ? "border-debit bg-debit-tint text-debit" : "border-warning bg-warning-tint text-warning"}`}
+    >
+      <p className="font-medium">{t(likely ? "likelyTitle" : "nearbyTitle")}</p>
+      <ul className="mt-2 space-y-2">
+        {duplicates.map((d) => (
+          <li key={`${d.kind}-${d.id}`} className="text-foreground">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {d.date && <span className="tabular-nums">{formatDay(d.date, locale)}</span>}
+              {d.bankAccountId && <bdi>{accountLabel(d.bankAccountId)}</bdi>}
+              {d.amountMinor !== null && <span className="tabular-nums">{formatEGP(d.amountMinor, locale)}</span>}
+              {d.partyName && <bdi className="font-medium">{d.partyName}</bdi>}
+              {d.chequeNumber && <span className="tabular-nums" dir="ltr">#{d.chequeNumber}</span>}
+              <span className="text-foreground-secondary">
+                · {d.kind === "pending" ? t("pending") : t(`source.${d.source}`)}
+              </span>
+              {d.sameReference && <span className="rounded bg-debit px-1.5 py-0.5 text-xs text-white">{t("sameReference")}</span>}
+              {d.sameParty && <span className="rounded bg-debit px-1.5 py-0.5 text-xs text-white">{t("sameParty")}</span>}
+            </div>
+            {d.notes && (
+              <p dir="auto" className="mt-0.5 line-clamp-2 text-xs text-foreground-secondary">
+                {d.notes}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
